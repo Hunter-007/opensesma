@@ -1,10 +1,19 @@
 import adapterNetlify from '@sveltejs/adapter-netlify';
 import adapterNode from '@sveltejs/adapter-node';
+import adapterVercel from '@sveltejs/adapter-vercel';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
-// Netlify is the default target. Set ADAPTER=node to build a plain Node server
-// (useful for local end-to-end runs or self-hosting on a VPS).
-const adapter = process.env.ADAPTER === 'node' ? adapterNode() : adapterNetlify({ edge: false, split: false });
+// Where the build runs decides the target:
+// - ADAPTER=node: a plain Node server (local end-to-end runs, a VPS such as Oracle Cloud).
+// - On Vercel (VERCEL is set by its build): the personal development copy. Functions run in
+//   Frankfurt (fra1), next to a Neon database in eu-central-1.
+// - Otherwise Netlify, production.
+const adapter =
+	process.env.ADAPTER === 'node'
+		? adapterNode()
+		: process.env.VERCEL
+			? adapterVercel({ runtime: 'nodejs22.x', regions: ['fra1'] })
+			: adapterNetlify({ edge: false, split: false });
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {

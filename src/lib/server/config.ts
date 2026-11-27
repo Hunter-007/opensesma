@@ -20,7 +20,8 @@ export const config = {
 		return 'dev-only-insecure-secret-do-not-use-in-production';
 	},
 	get publicUrl() {
-		return (env('PUBLIC_APP_URL') || env('URL') || 'http://localhost:5173').replace(/\/$/, '');
+		const vercel = env('VERCEL_PROJECT_PRODUCTION_URL'); // set by Vercel, without https://
+		return (env('PUBLIC_APP_URL') || env('URL') || (vercel ? `https://${vercel}` : '') || 'http://localhost:5173').replace(/\/$/, '');
 	},
 	get smsDriver() {
 		return env('SMS_DRIVER') || 'console';

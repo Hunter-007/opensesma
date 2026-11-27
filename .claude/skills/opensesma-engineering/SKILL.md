@@ -70,6 +70,14 @@ Done means: tests pass, `npm run check` is clean, the changed flow was walked in
 a browser on the production build, and new behaviour has a test.
 After killing local servers, use `pgrep -x node -a | awk '$3=="build"'` (plain `pkill node` kills the shell).
 
+## Branches and the Vercel dev copy
+
+- Work on `dev`: it deploys to the owner's Vercel Hobby project (personal development, Neon database, Frankfurt). Merge `dev` → `main` only for a production release: every push to `main` costs 15 Netlify credits.
+- `svelte.config.js` picks the adapter: `ADAPTER=node` → Node; `VERCEL` set → adapter-vercel (nodejs22.x, fra1); else Netlify.
+- Vercel runs `npm run vercel-build` (`scripts/migrate.ts` on `DATABASE_URL`, then `vite build`). Migrations come from `drizzle/`, the same SQL Netlify applies from `netlify/database/migrations/`.
+- `vercel.json` mirrors `netlify.toml` headers, runs the maintenance cron (GET with `Bearer CRON_SECRET`) and disables Vercel builds of `main`.
+- The Vercel project has its own secrets and database; never copy production ones to it.
+
 ## Deploy (Netlify)
 
 - Project `opensesma` (site id `75e8db20-a7e3-4787-8d94-31ab3cfe5e06`). Push to `main` → build → migrations → publish (~1 min).

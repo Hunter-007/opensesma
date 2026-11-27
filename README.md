@@ -89,6 +89,23 @@ Starting from scratch instead? Skip the seed and open `/setup` to create your es
 
 Self-hosting on a VPS works too: `ADAPTER=node npm run build && node build` (set `ORIGIN`, plus `DATABASE_URL`, or `DATABASE_URL=pglite://./.data/pglite` for a single-server install).
 
+## Development copy on Vercel (branch `dev`)
+
+Day-to-day work happens on the `dev` branch, which deploys to a separate copy on Vercel (Hobby plan, personal use). Production stays on `main` (Netlify). Only merging `dev` into `main` costs a Netlify production deploy.
+
+| Branch | Builds on | Database |
+| --- | --- | --- |
+| `dev` | Vercel, its own address | Neon (free), separate from production |
+| `main` | Netlify, opensesma.netlify.app | Netlify Database (production) |
+
+How it's wired:
+- Vercel sets `VERCEL` during its build, so `svelte.config.js` picks `adapter-vercel` (Node 22, functions in Frankfurt `fra1`, next to a Neon database in AWS eu-central-1).
+- Vercel runs the `vercel-build` script: `scripts/migrate.ts` applies `drizzle/` migrations to `DATABASE_URL`, then builds.
+- `vercel.json`: the same security headers as `netlify.toml`, the daily maintenance cron (Vercel calls `GET /api/cron/maintenance` with `Bearer CRON_SECRET`), and no Vercel builds of `main`.
+- Never give the Vercel project the production `DATABASE_URL`, `APP_SECRET` or `SETUP_TOKEN`. It has its own.
+
+Vercel environment variables: `DATABASE_URL` (added by the Neon integration), `APP_SECRET`, `SETUP_TOKEN`, `CRON_SECRET` (each a new random value, 32+ characters), `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (from `npm run keys:vapid`), `SMS_DRIVER=console`. `PUBLIC_APP_URL` is optional: without it the app uses Vercel's production address.
+
 ## Setting up a gate
 
 1. Admin → **Guards & gates** → *Add a guard*. A PIN is suggested; tell the guard. A guard can be on duty at only one gate at a time; the same page shows who is on duty where and lets you end a stuck shift.
@@ -99,7 +116,7 @@ Self-hosting on a VPS works too: `ADAPTER=node npm run build && node build` (set
 ## Development
 
 ```bash
-npm test          # 126 tests: pass engine, server flows on embedded Postgres, offline gate engine, sign-in links, invites, guard shifts, and a regression test for every security finding
+npm test          # 131 tests: pass engine, server flows on embedded Postgres, offline gate engine, sign-in links, invites, guard shifts, and a regression test for every security finding
 npm run check     # svelte-check / TypeScript — keep it at 0 errors, 0 warnings
 npm run db:generate -- --name <what_changed>   # after editing src/lib/server/db/schema.ts — also copies the SQL to netlify/database/migrations/
                                                # never edit or delete a migration once deployed; Netlify rejects it

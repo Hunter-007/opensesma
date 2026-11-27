@@ -11,3 +11,4 @@ vite.config.*.timestamp-*
 test-results
 playwright-report
 .DS_Store
+.vercel
