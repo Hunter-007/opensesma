@@ -9,13 +9,24 @@ const env = (k: string) => process.env[k] ?? '';
 // /dev/outbox open, insecure cookies). Scripts and tests have no Vite env.
 const builtForProduction = (import.meta as { env?: { PROD?: boolean } }).env?.PROD === true;
 
+export const MIN_SECRET_LENGTH = 32;
+let warnedShortSecret = false;
+
 export const config = {
 	get isProd() {
 		return process.env.NODE_ENV === 'production' || builtForProduction;
 	},
 	get appSecret(): string {
 		const s = env('APP_SECRET');
-		if (s && s !== 'change-me-to-a-long-random-string') return s;
+		if (s && s !== 'change-me-to-a-long-random-string') {
+			// Short secrets are guessable offline (finding N12). Warn rather than refuse,
+			// so an existing deployment keeps running while the owner rotates it.
+			if (s.length < MIN_SECRET_LENGTH && this.isProd && !warnedShortSecret) {
+				warnedShortSecret = true;
+				console.error(`[security] APP_SECRET is shorter than ${MIN_SECRET_LENGTH} characters. Rotate it: see README, "APP_SECRET rotation".`);
+			}
+			return s;
+		}
 		if (this.isProd) throw new Error('APP_SECRET must be set in production');
 		return 'dev-only-insecure-secret-do-not-use-in-production';
 	},

@@ -34,7 +34,7 @@ The MVP has no SMS provider. People sign in with **one-time links** that the est
 
 | Who | How they get in |
 | --- | --- |
-| Estate manager | The private setup link `/setup?token=<SETUP_TOKEN>` creates the estate, or signs an existing manager back in on a new phone |
+| Estate manager | Open `/setup` and type the setup key (`SETUP_TOKEN`) to create the estate, or to sign an existing manager back in on a new phone. The key is never put in a web address |
 | New resident | Manager imports the houses with phone numbers → **Residents** → *Start sending* sends each invite on WhatsApp → resident taps **Join and sign in** |
 | Household member | Head of household invites them from **Household** in the app, same way |
 | Anyone on a new phone | Manager → **Residents** (or **Guards & gates** for managers) → **Sign-in link** next to their name → sends it |
@@ -75,7 +75,7 @@ Starting from scratch instead? Skip the seed and open `/setup` to create your es
    | --- | --- |
    | `APP_SECRET` | Secret. 32+ random characters; encrypts each estate's signing key. Rotate only with `APP_SECRET_PREVIOUS` + `npm run secrets:rotate` |
    | `DATABASE_URL` | Secret. The Netlify Database connection string |
-   | `SETUP_TOKEN` | Secret. Random string; opens `/setup?token=…`. Whoever has it can create estates and sign in as any manager — keep it private |
+   | `SETUP_TOKEN` | Secret. Random string of 32+ characters, typed into `/setup` (never in the address). Whoever has it can create estates and sign in as any manager — keep it in a password manager, never in chat |
    | `CRON_SECRET` | Secret. Random string; enables the daily data-retention job and detailed `/api/health` |
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `npm run keys:vapid` (private key as a secret) |
    | `PUBLIC_APP_URL` | Your site URL, e.g. `https://opensesma.netlify.app` |
@@ -84,10 +84,10 @@ Starting from scratch instead? Skip the seed and open `/setup` to create your es
    | `ALLOWED_COUNTRY_CODES`, `OTP_PER_IP_PER_HOUR`, `OTP_GLOBAL_PER_HOUR` | Optional, only with SMS on. Defaults `234`, 10 and 300 — SMS-cost protection |
 
 4. Deploy, then check `/api/health` says `{"ok":true}` (add `Authorization: Bearer <CRON_SECRET>` for details).
-5. Open `/setup?token=<SETUP_TOKEN>` and create the estate. Tick **Add a test house, resident and guard** to try everything straight away: the dashboard shows the steps.
+5. Open `/setup`, type the setup key, and create the estate. Tick **Add a test house, resident and guard** to try everything straight away: the dashboard shows the steps.
 6. Turn off Netlify's team login (if it's on) so residents and guards can open the site.
 
-Self-hosting on a VPS works too: `ADAPTER=node npm run build && node build` (set `ORIGIN`, plus `DATABASE_URL`, or `DATABASE_URL=pglite://./.data/pglite` for a single-server install).
+Self-hosting on a VPS works too: `ADAPTER=node npm run build && node build` (set `ORIGIN`, plus `DATABASE_URL`, or `DATABASE_URL=pglite://./.data/pglite` for a single-server install). Behind a reverse proxy such as Caddy or nginx, also set `ADDRESS_HEADER=X-Forwarded-For` and `XFF_DEPTH=1` (one proxy): otherwise every visitor looks like the proxy's address and the per-network rate limits are shared by everyone.
 
 ## Development copy on Vercel (branch `dev`)
 
@@ -109,7 +109,7 @@ Vercel environment variables: `DATABASE_URL` (added by the Neon integration), `A
 ## Setting up a gate
 
 1. Admin → **Guards & gates** → *Add a guard*. A PIN is suggested; tell the guard. A guard can be on duty at only one gate at a time; the same page shows who is on duty where and lets you end a stuck shift.
-2. Same page → *Set up a phone* for each gate. A QR code and setup link appear (they work once, for 24 hours).
+2. Same page → *Set up a phone* for each gate. A QR code and setup link appear (they work once, for 1 hour).
 3. On the gate phone (Android 8+, Chrome): scan the QR with the camera, or open the setup link sent on WhatsApp. The console sets itself up (`/gate#setup=CODE`; the code is in the URL fragment, so it never reaches the server logs). Tap *Add to Home screen*: the gate has its own manifest, so the icon opens straight to the console. Typing the code at `/gate` still works.
 4. Keep it on a power bank. It works without data; it only needs a connection now and then to receive new passes and send its log.
 

@@ -51,7 +51,7 @@
 				<label class="field"><span>Name</span><input name="name" type="text" value={v.role === 'guard' ? (v.name ?? '') : ''} placeholder="Musa Ibrahim" required /></label>
 				<label class="field"><span>Phone</span><input name="phone" type="tel" inputmode="tel" value={v.role === 'guard' ? (v.phone ?? '') : ''} placeholder="0803 123 4567" required /></label>
 				<label class="field"><span>PIN</span><input name="pin" type="text" inputmode="numeric" pattern={"[0-9]{6}"} maxlength="6" value={v.pin ?? data.suggestedPin} required class="pin" />
-					<small>We picked one for you. Change it if you like.</small></label>
+					<small>We picked one for you. Tell the guard not to use it for anything else, like a bank card.</small></label>
 				<div class="row full"><button class="btn primary">Add guard</button><button type="button" class="btn ghost" onclick={() => (addingGuard = false)}>Cancel</button></div>
 			</form>
 		{/if}
@@ -156,7 +156,7 @@
 		<input name="name" type="text" placeholder="New gate name" class="gname" aria-label="New gate name" />
 		<button class="btn sm">Add a gate</button>
 	</form>
-	<p class="small muted">Lost or stolen gate phone? Remove it here. It stops working straight away and wipes its data when it next connects. A guard can be on duty at only one gate at a time; if one is stuck on duty, end the shift here.</p>
+	<p class="small muted">Lost or stolen gate phone? Remove it here. It stops working straight away and wipes its data when it next connects. Then give every guard a new PIN. A guard can be on duty at only one gate at a time; if one is stuck on duty, end the shift here.</p>
 
 	<!-- Managers -->
 	<section class="card stack">

@@ -44,7 +44,7 @@ export const load: PageServerLoad = async (event) => {
 				enrollCode: d.enrollCode && d.enrollExpiresAt && d.enrollExpiresAt > new Date() ? d.enrollCode : null,
 				setupUrl: qr[d.id] ? setupUrl(d.enrollCode!) : null,
 				setupMessage: qr[d.id]
-					? `Gate phone setup for ${gates.find((g) => g.id === d.gateId)?.name ?? 'the gate'}.\n\nOpen this link on the gate phone (in Chrome):\n${setupUrl(d.enrollCode!)}\n\nOr open ${config.publicUrl}/gate and type the code ${formatCode(d.enrollCode!)}. It works once and expires in 24 hours.`
+					? `Gate phone setup for ${gates.find((g) => g.id === d.gateId)?.name ?? 'the gate'}.\n\nOpen this link on the gate phone (in Chrome):\n${setupUrl(d.enrollCode!)}\n\nOr open ${config.publicUrl}/gate and type the code ${formatCode(d.enrollCode!)}. It works once and expires in 1 hour.`
 					: null,
 				qr: qr[d.id] ?? null,
 				enrollExpiresAt: d.enrollExpiresAt?.getTime() ?? null,
@@ -75,7 +75,7 @@ export const actions: Actions = {
 		const fd = await event.request.formData();
 		return attempt(async () => {
 			await regenerateEnrollCode(a.estateId, a.user.id, str(fd, 'deviceId'));
-			return { ok: 'New setup code made. The old phone is signed out.' };
+			return { ok: 'New setup code made. The old phone is signed out. If it was lost or stolen, give every guard a new PIN.' };
 		});
 	},
 	endShift: async (event) => {
@@ -91,7 +91,7 @@ export const actions: Actions = {
 		const fd = await event.request.formData();
 		return attempt(async () => {
 			await revokeDevice(a.estateId, a.user.id, str(fd, 'deviceId'));
-			return { ok: 'Phone removed. It is wiped the next time it connects.' };
+			return { ok: 'Phone removed. It is wiped the next time it connects. If it was lost or stolen, give every guard a new PIN (New PIN, above): PINs can be recovered from a stolen phone.' };
 		});
 	},
 	addGate: async (event) => {

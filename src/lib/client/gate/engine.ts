@@ -529,6 +529,8 @@ export class GateEngine {
 			smsSent: boolean;
 			timedOut: boolean;
 			callNumbers: string[];
+			/** Too many households called from this phone this hour (older servers leave it out). */
+			callLimited?: boolean;
 			pass: { id: string; token: string; code: string } | null;
 		};
 	}

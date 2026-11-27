@@ -38,8 +38,21 @@ place: **never delete or weaken those tests to make a change pass.**
 - Refused for anyone with a membership in another estate.
 - Invite links are bearer links too, so the same rules apply.
 
+**Invites and roles** (27 Nov 2026 assessment, N1–N3)
+- An invite never touches a current member: `createInvite` refuses a phone with an active or pending membership in the estate, and `acceptInvite` only creates a membership or revives a disabled one. Without this, opening an invite signs the opener in as that person.
+- `addStaffAccount` never changes another role (resident or staff). Remove the person first.
+- `decideMembership` only acts on `pending` memberships.
+- `deactivateMember` cancels the person's unused invites in that estate.
+
+**Gate phone limits** (N4, N5, N10)
+- Walk-ins: 20 per gate phone per hour, 3 per house per 15 minutes.
+- Household phone numbers go only to the phone that raised the walk-in, after 3 minutes, for at most 6 walk-ins per phone per hour. Each reveal is audited (`walkin.numbers_shown`).
+- `guardUserId` on uploads must be a guard of the estate, or it is stored empty.
+- Gate-typed text in notifications passes through `gateText` (no links or phone numbers).
+- Setup codes for gate phones expire after 1 hour.
+
 **Setup and SMS limits**
-- `/setup` in production requires `SETUP_TOKEN`. The token holder can create estates and sign in as any estate manager, so it must stay private: never in the repo (public), docs, skills or commits.
+- `/setup` in production requires the setup key (`SETUP_TOKEN`), typed into a form (rate-limited 10/h per network). It unlocks `/setup` for 30 minutes with an HttpOnly, SameSite=Strict cookie scoped to `/setup`. `?token=` in the address is never accepted (N6). The token holder can create estates and sign in as any estate manager, so it must stay private: never in the repo (public), docs, skills or commits.
 - When SMS is on: OTPs go only to `ALLOWED_COUNTRY_CODES` (default 234), with per-IP (10/h, 40/day) and global (300/h) caps. OTPs are HMAC'd, expire in 5 min, allow 3 attempts and have a 60 s resend cooldown.
 
 **Sessions**

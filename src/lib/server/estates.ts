@@ -8,7 +8,7 @@ import { config } from './config';
 import { generateSigningKey } from '../shared/passToken';
 import { humanCode, normaliseHumanCode, randomId } from '../shared/encoding';
 import { normalisePhone } from '../shared/phone';
-import { DEFAULT_SETTINGS, type EstateSettings, type Role, isResidentRole } from '../shared/types';
+import { DEFAULT_SETTINGS, ROLE_LABEL, type EstateSettings, type Role, isResidentRole } from '../shared/types';
 import { hashPin, isValidPin } from '../shared/pin';
 
 const INVITE_DAYS = 14;
@@ -184,6 +184,7 @@ export async function commitHouseholdImport(estateId: string, actorUserId: strin
 		const unit = await addUnit(estateId, row.street, row.number);
 		unitsCreated++;
 		if (row.phone) {
+			if (await liveMembershipForPhone(estateId, row.phone)) continue; // already on the estate (N1)
 			const invite = await createInvite({ estateId, unitId: unit.id, phone: row.phone, name: row.name, role: row.role, createdBy: actorUserId });
 			if (sendInvites && config.smsLoginEnabled) {
 				await sendInviteSms(invite.code, row.phone, row.name);
@@ -198,8 +199,29 @@ export async function commitHouseholdImport(estateId: string, actorUserId: strin
 
 // ---------------------------------------------------------------- invites & membership
 
+/**
+ * The membership a phone number already has on this estate, if it is in use
+ * (active or waiting for approval). Invites must never touch such a
+ * membership: opening one would sign the opener in as that person and
+ * overwrite their role and house (security finding N1, 27 Nov 2026).
+ */
+export async function liveMembershipForPhone(estateId: string, phone: string) {
+	const db = await getDb();
+	const [row] = await db
+		.select({ id: schema.memberships.id, role: schema.memberships.role, status: schema.memberships.status })
+		.from(schema.memberships)
+		.innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+		.where(and(eq(schema.users.phone, phone), eq(schema.memberships.estateId, estateId), ne(schema.memberships.status, 'disabled')))
+		.limit(1);
+	return row ?? null;
+}
+
+export const ALREADY_MEMBER =
+	'This phone number already belongs to someone on this estate. To help them sign in again, the estate manager can send them a sign-in link.';
+
 export async function createInvite(input: { estateId: string; unitId: string | null; phone: string | null; name: string; role: Role; createdBy: string }) {
 	const db = await getDb();
+	if (input.phone && (await liveMembershipForPhone(input.estateId, input.phone))) throw new AppError(ALREADY_MEMBER, 409, 'already_member');
 	// Never trust a house ID from a form: it must belong to this estate.
 	if (input.unitId) {
 		const [unit] = await db
@@ -322,16 +344,29 @@ export async function acceptInvite(rawCode: string, user: { id: string; phone: s
 	if (invite.phone && invite.phone !== user.phone)
 		throw new AppError('This invite was sent to a different phone number. Sign in with that number.', 403, 'invite_wrong_phone');
 
+	// An invite only ever brings someone new (or someone who was removed) onto the
+	// estate. It never changes the role or house of a current member (finding N1).
+	const [existing] = await db
+		.select({ status: schema.memberships.status })
+		.from(schema.memberships)
+		.where(and(eq(schema.memberships.userId, user.id), eq(schema.memberships.estateId, invite.estateId)));
+	if (existing && existing.status !== 'disabled') throw new AppError(ALREADY_MEMBER, 409, 'already_member');
+
 	const displayName = (name ?? '').trim() || invite.name || user.name;
 	if (displayName && displayName !== user.name) await db.update(schema.users).set({ name: displayName }).where(eq(schema.users.id, user.id));
 
-	await db
+	// A removed person coming back gets the invite's role and house. Their removal
+	// cancelled any older invites (finding N3), so this one was made afterwards.
+	const [joined] = await db
 		.insert(schema.memberships)
 		.values({ id: randomId(), userId: user.id, estateId: invite.estateId, unitId: invite.unitId, role: invite.role, status: 'active', approvedBy: invite.createdBy })
 		.onConflictDoUpdate({
 			target: [schema.memberships.userId, schema.memberships.estateId],
-			set: { unitId: invite.unitId, role: invite.role, status: 'active', approvedBy: invite.createdBy }
-		});
+			set: { unitId: invite.unitId, role: invite.role, status: 'active', approvedBy: invite.createdBy, pinHash: null },
+			setWhere: eq(schema.memberships.status, 'disabled')
+		})
+		.returning({ id: schema.memberships.id });
+	if (!joined) throw new AppError(ALREADY_MEMBER, 409, 'already_member'); // lost a race with another change
 	await db.update(schema.invites).set({ usedAt: new Date() }).where(eq(schema.invites.id, invite.id));
 	await audit(db, { estateId: invite.estateId, actorUserId: user.id, action: 'invite.accept', entity: 'invite', entityId: invite.id });
 	return found.estate;
@@ -361,9 +396,11 @@ export async function decideMembership(estateId: string, actorUserId: string, me
 	const [m] = await db
 		.update(schema.memberships)
 		.set({ status: approve ? 'active' : 'disabled', approvedBy: actorUserId, ...(role ? { role } : {}) })
-		.where(and(eq(schema.memberships.id, membershipId), eq(schema.memberships.estateId, estateId)))
+		// Join requests only. Approve/Decline must not disable a current member or
+		// bring back someone who was removed (finding N2).
+		.where(and(eq(schema.memberships.id, membershipId), eq(schema.memberships.estateId, estateId), eq(schema.memberships.status, 'pending')))
 		.returning();
-	if (!m) throw new AppError('Request not found', 404, 'not_found');
+	if (!m) throw new AppError('Request not found, or already decided', 404, 'not_found');
 	await audit(db, { estateId, actorUserId, action: approve ? 'membership.approve' : 'membership.reject', entity: 'membership', entityId: membershipId });
 	if (approve) {
 		const [u] = await db.select().from(schema.users).where(eq(schema.users.id, m.userId));
@@ -384,6 +421,14 @@ export async function deactivateMember(estateId: string, actorUserId: string, me
 		.where(and(eq(schema.memberships.id, membershipId), eq(schema.memberships.estateId, estateId)))
 		.returning();
 	if (!m) throw new AppError('Member not found', 404, 'not_found');
+	// Their unused invites stop working, so they can't let themselves back in (finding N3).
+	const [u] = await db.select({ phone: schema.users.phone }).from(schema.users).where(eq(schema.users.id, m.userId));
+	if (u) {
+		await db
+			.update(schema.invites)
+			.set({ usedAt: new Date() })
+			.where(and(eq(schema.invites.estateId, estateId), eq(schema.invites.phone, u.phone), isNull(schema.invites.usedAt)));
+	}
 	await db
 		.update(schema.passes)
 		.set({ status: 'revoked', revokedAt: new Date(), updatedAt: new Date() })
@@ -444,6 +489,14 @@ export async function addStaffAccount(input: {
 		.where(and(eq(schema.memberships.userId, user.id), eq(schema.memberships.estateId, input.estateId)));
 	if (existing && existing.status !== 'disabled' && isResidentRole(existing.role))
 		throw new AppError('That phone number belongs to a resident of this estate. Use a different number for staff accounts.', 409, 'is_resident');
+	// Nor turn one kind of staff into another: otherwise a security officer could
+	// make the estate manager a guard (finding N2). Remove them first to change a role.
+	if (existing && existing.status !== 'disabled' && existing.role !== input.role)
+		throw new AppError(
+			`That phone number already belongs to a ${ROLE_LABEL[existing.role].toLowerCase()} on this estate. Remove them first if their role should change.`,
+			409,
+			'role_taken'
+		);
 	const pinHash = input.pin ? await hashPin(input.pin) : null;
 	await db
 		.insert(schema.memberships)

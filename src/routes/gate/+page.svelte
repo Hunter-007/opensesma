@@ -38,7 +38,7 @@
 	let walk = $state({ unitId: '', name: '', phone: '', purpose: '' });
 	let unitQuery = $state('');
 	let walkError = $state('');
-	let waiting = $state<{ id: string; unitLabel: string; status: string; by: string | null; note: string; timedOut: boolean; smsSent: boolean; calls: string[] } | null>(null);
+	let waiting = $state<{ id: string; unitLabel: string; status: string; by: string | null; note: string; timedOut: boolean; smsSent: boolean; calls: string[]; callLimited?: boolean } | null>(null);
 	let ov = $state({ reason: '', other: '', name: '', unitId: '' });
 
 	// Snapshots of the engine's state; `pull()` refreshes them after anything changes.
@@ -295,7 +295,7 @@
 		if (!waiting || view !== 'waiting') return;
 		try {
 			const s = await engine.pollWalkin(waiting.id);
-			waiting = { ...waiting, status: s.status, by: s.decidedByName, note: s.note, timedOut: s.timedOut, smsSent: s.smsSent, calls: s.callNumbers };
+			waiting = { ...waiting, status: s.status, by: s.decidedByName, note: s.note, timedOut: s.timedOut, smsSent: s.smsSent, calls: s.callNumbers, callLimited: !!s.callLimited };
 			if (s.status === 'approved' && s.pass) {
 				navigator.vibrate?.(80);
 				const r = await engine.checkScan(s.pass.token);
@@ -533,8 +533,14 @@
 					<div class="pulse" aria-hidden="true"></div>
 					<p>We've sent the request to the household{waiting.smsSent ? ' and texted them' : ''}.</p>
 					{#if waiting.timedOut}
-						<p class="alert warn">No answer yet. You can call them:</p>
-						{#each waiting.calls as c}<a class="btn block big" href="tel:{c}">Call {formatPhone(c)}</a>{/each}
+						{#if waiting.calls.length}
+							<p class="alert warn">No answer yet. You can call them:</p>
+							{#each waiting.calls as c}<a class="btn block big" href="tel:{c}">Call {formatPhone(c)}</a>{/each}
+						{:else if waiting.callLimited}
+							<p class="alert warn">No answer yet. This phone has called several households this hour, so numbers aren't shown. Call the estate manager.</p>
+						{:else}
+							<p class="alert warn">No answer yet. Call the estate manager.</p>
+						{/if}
 					{/if}
 				{:else if waiting.status === 'denied'}
 					<p class="alert error"><strong>Declined</strong> by {waiting.by ?? 'the resident'}{waiting.note ? `: “${waiting.note}”` : ''}. Don't let them in.</p>

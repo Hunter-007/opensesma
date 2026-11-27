@@ -299,17 +299,41 @@ describe('F17 — visitor page privacy', () => {
 });
 
 describe('F20 — setup and secrets', () => {
-	it('closes /setup in production without a setup token', async () => {
-		const { load } = await import('../src/routes/setup/+page.server');
+	it('closes /setup in production until the setup key is typed (never from the address)', async () => {
+		const page = await import('../src/routes/setup/+page.server');
 		const prev = process.env.NODE_ENV;
 		process.env.NODE_ENV = 'production';
-		process.env.APP_SECRET = 'prod-like-secret-for-this-test-only';
+		process.env.APP_SECRET = 'prod-like-secret-for-this-test-only-0123456789';
+		const jar = new Map<string, string>();
+		const cookies = {
+			get: (k: string) => jar.get(k),
+			set: (k: string, v: string, o: { httpOnly?: boolean; sameSite?: string; path?: string }) => {
+				expect(o).toMatchObject({ httpOnly: true, sameSite: 'strict', path: '/setup' });
+				jar.set(k, v);
+			}
+		};
+		const ctx = (url: string) => ({ url: new URL(url), cookies, setHeaders: () => {} }) as never;
+		const unlock = (key: string) =>
+			page.actions.unlock({ request: new Request('http://x/setup?/unlock', { method: 'POST', body: new URLSearchParams({ key }) }), cookies, getClientAddress: () => '198.51.100.7' } as never);
 		try {
-			const setHeaders = () => {};
-			await expect(load({ url: new URL('http://x/setup'), setHeaders } as never)).rejects.toMatchObject({ status: 403 });
-			process.env.SETUP_TOKEN = 'letmein';
-			await expect(load({ url: new URL('http://x/setup?token=wrong'), setHeaders } as never)).rejects.toMatchObject({ status: 403 });
-			await expect(load({ url: new URL('http://x/setup?token=letmein'), setHeaders } as never)).resolves.toMatchObject({ canSignIn: true });
+			// No key configured: closed.
+			await expect(page.load(ctx('http://x/setup'))).rejects.toMatchObject({ status: 403 });
+			process.env.SETUP_TOKEN = 'letmein-long-enough-setup-key';
+			// Locked, and the key in the address (old setup links) does nothing (N6).
+			await expect(page.load(ctx('http://x/setup'))).resolves.toMatchObject({ locked: true, canSignIn: false });
+			await expect(page.load(ctx('http://x/setup?token=letmein-long-enough-setup-key'))).resolves.toMatchObject({ locked: true, oldLink: true });
+			// A wrong key is refused and sets nothing.
+			await expect(unlock('wrong')).resolves.toMatchObject({ status: 403 });
+			expect(jar.size).toBe(0);
+			// Actions refuse without the cookie.
+			await expect(page.actions.manager({ request: new Request('http://x', { method: 'POST', body: new FormData() }), cookies, getClientAddress: () => 'x' } as never)).rejects.toMatchObject({ status: 403 });
+			// The right key unlocks via the cookie, and the cookie isn't the key itself.
+			await expect(unlock('letmein-long-enough-setup-key')).rejects.toMatchObject({ status: 303, location: '/setup' });
+			expect([...jar.values()][0]).not.toContain('letmein');
+			await expect(page.load(ctx('http://x/setup'))).resolves.toMatchObject({ locked: false });
+			// A new key (rotation) invalidates existing unlock cookies.
+			process.env.SETUP_TOKEN = 'a-rotated-setup-key-0123456789';
+			await expect(page.load(ctx('http://x/setup'))).resolves.toMatchObject({ locked: true });
 		} finally {
 			process.env.NODE_ENV = prev;
 			delete process.env.SETUP_TOKEN;

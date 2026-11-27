@@ -99,4 +99,5 @@ with behaviour changes.
 ## Known gaps / next engineering work
 
 - Gate sync every 60 s is the main load; slowing idle sync to ~3 min would cut requests ~60%.
+- Self-hosting behind Caddy/nginx: set `ADDRESS_HEADER=X-Forwarded-For` and `XFF_DEPTH=1`, or `getClientAddress()` returns the proxy and every per-IP rate limit becomes global (finding N11).
 - Planned infra move at ~3 paying estates: one VPS (adapter-node + Postgres) behind Cloudflare, nightly off-site backups, uptime monitor on `/api/health`, Sentry.

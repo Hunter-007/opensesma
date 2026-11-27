@@ -30,7 +30,7 @@ request contradicts one, say so and ask; don't silently override.
 | Levy-linked access | In the MVP: rule per estate = off / warn guard / restrict (owing houses can't create party or multi-day passes). Essentials (guest, staff, delivery, artisan) always work |
 | SMS provider | **None in the MVP** (9 Oct 2026). Termii was too expensive/restrictive. The app sends nothing; people share from their own phones |
 | Pass delivery | Resident taps **WhatsApp** (wa.me) or **Text message** (sms: link) on the pass screen; message pre-filled with code + short link `/v/<pass id>` |
-| Sign-in | **One-time sign-in links**, not SMS codes. Manager sends them from Residents (or Guards & gates for staff) → "Sign-in link"; house/household invites sign the person in on Join. Managers recover via the private setup link |
+| Sign-in | **One-time sign-in links**, not SMS codes. Manager sends them from Residents (or Guards & gates for staff) → "Sign-in link"; house/household invites sign the person in on Join. Managers recover via `/setup` and the setup key (typed, never in a URL) |
 | Guards | Never sign in to the web app. Gate phone is enrolled with a setup code; each guard starts a shift with a 6-digit PIN |
 | One gate at a time | A guard can be on duty at only one gate phone at a time (10 Oct 2026). Refused online; if started offline, the clash is ended on the next sync and the manager alerted. Manager can end stuck shifts on Guards & gates; silent shifts close after 14 h |
 | SMS code login | Kept in code; switches back on automatically if `SMS_DRIVER=termii` + `TERMII_API_KEY` are set |

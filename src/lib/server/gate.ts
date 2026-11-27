@@ -17,7 +17,8 @@ import { normalisePhone } from '../shared/phone';
 import type { SyncPayload } from '../shared/sync';
 export type { SyncBan, SyncGuard, SyncPass, SyncPayload, SyncUnit } from '../shared/sync';
 
-const ENROLL_HOURS = 24;
+/** Setup codes now travel as links on WhatsApp, so they expire quickly (finding N10). */
+const ENROLL_HOURS = 1;
 
 // ---------------------------------------------------------------- devices
 
@@ -311,6 +312,15 @@ export async function ingestEvents(device: GateDevice, events: IncomingEvent[], 
 	const skewed = Math.abs(skew) > CLOCK_SKEW_LIMIT_MS;
 	const [estateRow] = await db.select({ timeZone: schema.estates.timeZone }).from(schema.estates).where(eq(schema.estates.id, device.estateId));
 	let unknownCodes = 0;
+	// Only real guards of this estate can be named on an event (finding N5).
+	const guardIds = new Set(
+		(
+			await db
+				.select({ id: schema.memberships.userId })
+				.from(schema.memberships)
+				.where(and(eq(schema.memberships.estateId, device.estateId), eq(schema.memberships.role, 'guard')))
+		).map((g) => g.id)
+	);
 	const notify: { unitId: string; kind: EventKind; name: string; method: EventMethod; reason: string; ts: number }[] = [];
 
 	for (const e of events) {
@@ -340,7 +350,7 @@ export async function ingestEvents(device: GateDevice, events: IncomingEvent[], 
 				estateId: device.estateId,
 				gateId: device.gateId,
 				deviceId: device.id,
-				guardUserId: e.guardUserId ?? null,
+				guardUserId: e.guardUserId && guardIds.has(e.guardUserId) ? e.guardUserId : null,
 				guardName: (e.guardName ?? '').slice(0, 60),
 				passId: e.passId ?? null,
 				unitId,
@@ -381,7 +391,7 @@ export async function ingestEvents(device: GateDevice, events: IncomingEvent[], 
 			await db.update(schema.passes).set({ updatedAt: new Date() }).where(eq(schema.passes.id, e.passId));
 		}
 		if (e.kind === 'override') {
-			await audit(db, { estateId: device.estateId, actorUserId: e.guardUserId, action: 'gate.override', entity: 'access_event', entityId: e.id, data: { reason: e.reason, visitor: e.visitorName } });
+			await audit(db, { estateId: device.estateId, actorUserId: e.guardUserId && guardIds.has(e.guardUserId) ? e.guardUserId : null, action: 'gate.override', entity: 'access_event', entityId: e.id, data: { reason: e.reason, visitor: e.visitorName } });
 		}
 		if (unitId && e.kind !== 'deny' && Date.now() - ts < NOTIFY_WINDOW_MS) {
 			notify.push({ unitId, kind: e.kind, name: e.visitorName ?? '', method: e.method, reason: e.reason ?? '', ts });
@@ -389,7 +399,7 @@ export async function ingestEvents(device: GateDevice, events: IncomingEvent[], 
 		if (e.kind === 'override') {
 			await notifyAdmins(device.estateId, {
 				title: 'Gate override used',
-				body: `${e.guardName || 'A guard'} let in ${e.visitorName || 'a visitor'} without a pass: ${e.reason || 'no reason'}`,
+				body: `${gateText(e.guardName ?? '') || 'A guard'} let in ${gateText(e.visitorName ?? '') || 'a visitor'} without a pass: ${gateText(e.reason ?? '', 120) || 'no reason'}`,
 				url: '/admin/log?method=override',
 				tag: `override-${e.id}`
 			});
@@ -469,13 +479,28 @@ async function householdUserIds(unitId: string) {
 	return rows.filter((r) => isResidentRole(r.role as Role));
 }
 
+/**
+ * Text typed at the gate goes into residents' notifications. Drop links and
+ * phone numbers so a gate phone can't send a convincing "call this number"
+ * message (finding N5).
+ */
+export function gateText(text: string, max = 60) {
+	return text
+		.replace(/\b(?:https?:\/\/|www\.)\S+/gi, '')
+		.replace(/\b[\w-]+\.(?:com|net|org|ng|co|io|app|link|ly|me|xyz)\b\S*/gi, '')
+		.replace(/\+?\d[\d\s().-]{6,}\d/g, '')
+		.replace(/\s{2,}/g, ' ')
+		.trim()
+		.slice(0, max);
+}
+
 async function notifyHousehold(estateId: string, n: { unitId: string; kind: EventKind; name: string; method: EventMethod; reason: string }) {
 	const members = await householdUserIds(n.unitId);
-	const who = n.name || 'Your visitor';
+	const who = gateText(n.name) || 'Your visitor';
 	const title = n.kind === 'exit' ? `${who} has left` : n.kind === 'override' ? `${who} was let in by the guard` : `${who} has arrived`;
 	const body =
 		n.kind === 'override'
-			? `Entered without a pass. Reason given: ${n.reason || 'none'}`
+			? `Entered without a pass. Reason given: ${gateText(n.reason, 120) || 'none'}`
 			: n.kind === 'exit'
 				? 'Checked out at the gate.'
 				: 'Checked in at the gate.';
@@ -494,6 +519,10 @@ export async function notifyAdmins(estateId: string, payload: { title: string; b
 // ---------------------------------------------------------------- walk-ins (PRD 4)
 
 const SMS_FALLBACK_MS = 45_000;
+const WALKINS_PER_DEVICE_PER_HOUR = 20;
+const WALKINS_PER_UNIT_PER_15_MIN = 3;
+/** Unanswered walk-ins whose household numbers a gate phone may see per hour (finding N4). */
+const CALL_REVEALS_PER_DEVICE_PER_HOUR = 6;
 const WALKIN_TIMEOUT_MS = 3 * 60_000;
 const WALKIN_EXPIRE_MS = 15 * 60_000;
 
@@ -506,6 +535,11 @@ export async function createWalkin(
 	if (!name) throw new AppError("Enter the visitor's name");
 	const [unit] = await db.select().from(schema.units).where(and(eq(schema.units.id, input.unitId), eq(schema.units.estateId, device.estateId)));
 	if (!unit) throw new AppError('Choose the house they are visiting');
+	// A gate phone can't flood households with requests (finding N4).
+	if (!(await rateLimit(`walkin:device:${device.id}`, WALKINS_PER_DEVICE_PER_HOUR, 3600)))
+		throw new AppError('Too many walk-in requests from this phone in the last hour. Call the estate manager.', 429, 'rate_limited');
+	if (!(await rateLimit(`walkin:unit:${unit.id}`, WALKINS_PER_UNIT_PER_15_MIN, 15 * 60)))
+		throw new AppError('This house already has several requests waiting. Wait a few minutes, or call the estate manager.', 429, 'rate_limited');
 	if (!unit.active) throw new AppError('That house is not active on the estate');
 	const phone = input.visitorPhone ? normalisePhone(input.visitorPhone) : null;
 	if (await isBanned(device.estateId, { name, phone }))
@@ -532,8 +566,8 @@ export async function createWalkin(
 	const delivered = await pushToUsers(
 		members.map((m) => m.userId),
 		{
-			title: `${w.visitorName} is at the gate`,
-			body: `${w.purpose ? w.purpose + ' · ' : ''}${gate?.name ?? 'Gate'} · for ${unitLabel(unit)}. Let them in?`,
+			title: `${gateText(w.visitorName) || 'A visitor'} is at the gate`,
+			body: `${gateText(w.purpose) ? gateText(w.purpose) + ' · ' : ''}${gate?.name ?? 'Gate'} · for ${unitLabel(unit)}. Let them in?`,
 			url: `/app/walkin/${w.id}`,
 			tag: `walkin-${w.id}`,
 			requireInteraction: true,
@@ -561,7 +595,7 @@ async function sendWalkinSms(w: typeof schema.walkinRequests.$inferSelect, label
 	const link = `${config.publicUrl}/w/${w.replyToken}`;
 	await Promise.all(
 		members.map((m) =>
-			sendSms(m.phone, `${w.visitorName}${w.purpose ? ` (${w.purpose})` : ''} is at the gate for ${label}. Let in or decline: ${link}`)
+			sendSms(m.phone, `${gateText(w.visitorName) || 'A visitor'}${gateText(w.purpose) ? ` (${gateText(w.purpose)})` : ''} is at the gate for ${label}. Let in or decline: ${link}`)
 		)
 	);
 }
@@ -587,7 +621,27 @@ export async function pollWalkin(device: GateDevice, id: string) {
 		const [p] = await db.select({ id: schema.passes.id, token: schema.passes.token, code: schema.passes.code }).from(schema.passes).where(eq(schema.passes.id, w.passId));
 		pass = p ?? null;
 	}
-	const phones = w.status === 'pending' && age > WALKIN_TIMEOUT_MS ? (await householdUserIds(w.unitId)).map((m) => m.phone) : [];
+	// After 3 minutes with no answer the guard may call the household. Numbers go
+	// only to the phone that raised this request, at most a few households an hour,
+	// and each time is recorded, so a gate phone can't collect the estate's
+	// phone numbers (finding N4).
+	let phones: string[] = [];
+	let callLimited = false;
+	if (w.status === 'pending' && age > WALKIN_TIMEOUT_MS && w.deviceId === device.id) {
+		// Polling repeats every few seconds: a request whose numbers were already shown doesn't count again.
+		const [{ n: shownBefore }] = await db
+			.select({ n: sql<number>`count(*)::int` })
+			.from(schema.auditLogs)
+			.where(and(eq(schema.auditLogs.estateId, w.estateId), eq(schema.auditLogs.action, 'walkin.numbers_shown'), eq(schema.auditLogs.entityId, w.id)));
+		const alreadyShown = Number(shownBefore) > 0;
+		if (alreadyShown || (await rateLimit(`walkin:call-reveals:${device.id}`, CALL_REVEALS_PER_DEVICE_PER_HOUR, 3600))) {
+			phones = (await householdUserIds(w.unitId)).map((m) => m.phone);
+			if (!alreadyShown)
+				await audit(db, { estateId: w.estateId, action: 'walkin.numbers_shown', entity: 'walkin', entityId: w.id, data: { deviceId: device.id, unitId: w.unitId } });
+		} else {
+			callLimited = true;
+		}
+	}
 	return {
 		id: w.id,
 		status: w.status,
@@ -596,6 +650,7 @@ export async function pollWalkin(device: GateDevice, id: string) {
 		smsSent: !!w.smsFallbackAt,
 		timedOut: w.status === 'pending' && age > WALKIN_TIMEOUT_MS,
 		callNumbers: phones,
+		callLimited,
 		pass
 	};
 }
@@ -698,9 +753,27 @@ export async function runRetention() {
 			.update(schema.walkinRequests)
 			.set({ visitorName: '[removed]', visitorPhone: null })
 			.where(and(eq(schema.walkinRequests.estateId, e.id), lt(schema.walkinRequests.createdAt, cutoff)));
+		// Also older than the retention period (finding N9): removed household
+		// staff's ID details, proof notes on decided join requests, and the
+		// personal details some audit entries carry (visitor names, proof notes).
+		await db
+			.update(schema.staffProfiles)
+			.set({ idType: '', idNumber: '', phone: null, name: '[removed]' })
+			.where(and(eq(schema.staffProfiles.estateId, e.id), eq(schema.staffProfiles.active, false), lt(schema.staffProfiles.createdAt, cutoff), sql`${schema.staffProfiles.name} <> '[removed]'`));
+		await db
+			.update(schema.memberships)
+			.set({ proofNote: '' })
+			.where(and(eq(schema.memberships.estateId, e.id), sql`${schema.memberships.status} <> 'pending'`, lt(schema.memberships.createdAt, cutoff), sql`${schema.memberships.proofNote} <> ''`));
+		await db
+			.update(schema.auditLogs)
+			.set({ data: null })
+			.where(and(eq(schema.auditLogs.estateId, e.id), lt(schema.auditLogs.createdAt, cutoff), sql`${schema.auditLogs.data} is not null`));
 		anonymised += ev.length;
 	}
 	// Housekeeping
+	// Invites hold a name and phone number; once used or expired for 30 days they're not needed.
+	const monthAgo = new Date(Date.now() - 30 * 86_400_000);
+	await db.delete(schema.invites).where(or(lt(schema.invites.usedAt, monthAgo), lt(schema.invites.expiresAt, monthAgo)));
 	await db.delete(schema.otps).where(lt(schema.otps.expiresAt, new Date(Date.now() - 86_400_000)));
 	await db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, new Date()));
 	await db.delete(schema.rateLimits).where(lt(schema.rateLimits.windowStart, new Date(Date.now() - 86_400_000)));

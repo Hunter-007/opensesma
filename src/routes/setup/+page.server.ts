@@ -1,11 +1,11 @@
-import { error, redirect } from '@sveltejs/kit';
+import { error, fail, redirect, type Cookies } from '@sveltejs/kit';
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb, schema } from '$lib/server/db';
 import { addDemoData, createEstate } from '$lib/server/estates';
 import { createSession } from '$lib/server/auth';
 import { attempt, setSessionCookie, str } from '$lib/server/guards';
 import { AppError, audit, rateLimit } from '$lib/server/util';
-import { safeEqual } from '$lib/server/crypto';
+import { hmac, safeEqual } from '$lib/server/crypto';
 import { config } from '$lib/server/config';
 import { normalisePhone } from '$lib/shared/phone';
 import { isValidPin } from '$lib/shared/pin';
@@ -13,35 +13,56 @@ import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Who may use this page:
- * - in production, only someone holding SETUP_TOKEN (?token=…), so the first
- *   stranger to find a fresh deployment can't claim it;
+ * - in production, only someone who types the setup key (SETUP_TOKEN) into the
+ *   form here. The key is never accepted in the web address any more, because
+ *   addresses end up in browser history, chat messages and server logs
+ *   (security finding N6, 27 Nov 2026). Typing it sets a short-lived cookie
+ *   for /setup only;
  * - in development, anyone on an empty install.
- * The token holder (the OpenSesma operator) can also sign back in as an estate
+ * The key holder (the OpenSesma operator) can also sign back in as an estate
  * manager, since without SMS codes there is no other way for a manager to
  * recover access on a new phone.
  */
-async function access(url: URL) {
+const UNLOCK_COOKIE = 'os_setup';
+const UNLOCK_MINUTES = 30;
+const unlockValue = (token: string) => hmac(`setup-unlock:${token}`);
+
+async function access(cookies: Cookies) {
 	const token = process.env.SETUP_TOKEN;
-	const given = url.searchParams.get('token') ?? '';
+	const given = cookies.get(UNLOCK_COOKIE) ?? '';
 	const db = await getDb();
 	const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.estates);
-	if (token && given && safeEqual(token, given)) return { ok: true, operator: true, estates: n };
+	if (token && given && safeEqual(unlockValue(token), given)) return { ok: true, operator: true, estates: n };
 	if (config.isProd) return { ok: false, operator: false, estates: n };
 	return { ok: n === 0, operator: false, estates: n };
 }
 
 const randomPin = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
 
-export const load: PageServerLoad = async ({ url, setHeaders }) => {
-	const a = await access(url);
-	if (!a.ok) error(403, 'Estate setup needs a setup link. Ask the OpenSesma operator for one.');
+export const load: PageServerLoad = async ({ url, cookies, setHeaders }) => {
 	setHeaders({ 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' });
-	return { canSignIn: a.operator && a.estates > 0, hasEstates: a.estates > 0, demoPin: randomPin() };
+	// Old setup links put the key in the address. Don't honour them: the key has to be typed.
+	const oldLink = url.searchParams.has('token');
+	const a = await access(cookies);
+	if (!a.ok) {
+		if (!process.env.SETUP_TOKEN && config.isProd) error(403, 'Estate setup is closed.');
+		return { locked: true as const, oldLink, canSignIn: false, hasEstates: a.estates > 0, demoPin: '' };
+	}
+	if (oldLink) redirect(303, '/setup'); // take the key out of the address bar
+	return { locked: false as const, oldLink: false, canSignIn: a.operator && a.estates > 0, hasEstates: a.estates > 0, demoPin: randomPin() };
 };
 
 export const actions: Actions = {
-	create: async ({ request, url, cookies }) => {
-		if (!(await access(url)).ok) error(403, 'Estate setup is closed');
+	unlock: async ({ request, cookies, getClientAddress }) => {
+		if (!(await rateLimit(`setup-unlock:${getClientAddress()}`, 10, 3600))) return fail(429, { unlockError: 'Too many attempts. Try again in an hour.' });
+		const token = process.env.SETUP_TOKEN;
+		const given = String((await request.formData()).get('key') ?? '').trim();
+		if (!token || !given || !safeEqual(token, given)) return fail(403, { unlockError: "That setup key isn't right." });
+		cookies.set(UNLOCK_COOKIE, unlockValue(token), { path: '/setup', httpOnly: true, sameSite: 'strict', secure: config.isProd, maxAge: UNLOCK_MINUTES * 60 });
+		redirect(303, '/setup');
+	},
+	create: async ({ request, cookies }) => {
+		if (!(await access(cookies)).ok) error(403, 'Estate setup is closed');
 		const fd = await request.formData();
 		const values = Object.fromEntries(fd) as Record<string, string>;
 		const demo = fd.get('demo') === 'on';
@@ -72,15 +93,15 @@ export const actions: Actions = {
 				.select({ n: sql<number>`count(*)::int` })
 				.from(schema.memberships)
 				.where(sql`${schema.memberships.userId} = ${result.admin.id}`);
-			if (n > 1 && !(await access(url)).operator) redirect(303, '/login?next=/admin');
+			if (n > 1 && !(await access(cookies)).operator) redirect(303, '/login?next=/admin');
 			setSessionCookie(cookies, await createSession(result.admin.id, result.estate.id));
 			redirect(303, `/admin?welcome=1${demo ? '&demo=1' : ''}`);
 		}
 		return result;
 	},
-	manager: async ({ request, url, cookies, getClientAddress }) => {
-		const a = await access(url);
-		if (!a.operator) error(403, 'Setup link required');
+	manager: async ({ request, cookies, getClientAddress }) => {
+		const a = await access(cookies);
+		if (!a.operator) error(403, 'Setup key required');
 		const fd = await request.formData();
 		const values = { managerPhone: str(fd, 'managerPhone') };
 		const result = await attempt(async () => {

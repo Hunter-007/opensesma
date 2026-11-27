@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { sql } from 'drizzle-orm';
 import { databaseKind, getDb, schema } from '$lib/server/db';
-import { config } from '$lib/server/config';
+import { config, MIN_SECRET_LENGTH } from '$lib/server/config';
 import { pushEnabled } from '$lib/server/push';
 import { safeEqual } from '$lib/server/crypto';
 import type { RequestHandler } from './$types';
@@ -24,11 +24,10 @@ export const GET: RequestHandler = async ({ request }) => {
 		checks.error = e instanceof Error ? e.message.slice(0, 200) : 'unknown';
 	}
 	try {
-		void config.appSecret;
-		checks.appSecret = 'set';
+		checks.appSecret = config.appSecret.length < MIN_SECRET_LENGTH ? 'short' : 'set';
 	} catch {
 		checks.appSecret = 'missing';
 	}
-	const ok = checks.db === 'ok' && checks.appSecret === 'set';
+	const ok = checks.db === 'ok' && checks.appSecret !== 'missing';
 	return json(detailed ? { ok, ...checks } : { ok }, { status: ok ? 200 : 503, headers: { 'cache-control': 'no-store' } });
 };

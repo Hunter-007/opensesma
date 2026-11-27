@@ -1,13 +1,16 @@
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { acceptInvite, findInvite } from '$lib/server/estates';
 import { setActiveEstate } from '$lib/server/auth';
 import { acceptInviteAndSignIn } from '$lib/server/links';
 import { attempt, setSessionCookie, str } from '$lib/server/guards';
-import { unitLabel } from '$lib/server/util';
+import { rateLimit, unitLabel } from '$lib/server/util';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
+export const load: PageServerLoad = async ({ params, locals, setHeaders, getClientAddress }) => {
 	setHeaders({ 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' });
+	// Opening an invite address says whether the code is valid, so it is limited
+	// like the Join button, to stop anyone testing guesses (finding N7).
+	if (!(await rateLimit(`invite-lookup:${getClientAddress()}`, 60, 3600))) error(429, 'Too many invite links opened from this network. Try again in an hour.');
 	const found = await findInvite(params.code);
 	if (!found) return { invite: null };
 	const { invite, estate, unit } = found;
