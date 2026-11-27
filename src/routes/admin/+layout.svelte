@@ -2,17 +2,16 @@
 	import { page } from '$app/state';
 	import { ROLE_LABEL } from '$lib/shared/types';
 	let { data, children } = $props();
+	// Five places. Reports and the ban list live with the gate log.
 	const nav = [
-		{ href: '/admin', label: 'Overview' },
-		{ href: '/admin/log', label: 'Gate log' },
-		{ href: '/admin/units', label: 'Houses & dues' },
-		{ href: '/admin/people', label: 'People' },
-		{ href: '/admin/devices', label: 'Gate phones' },
-		{ href: '/admin/bans', label: 'Ban list' },
-		{ href: '/admin/reports', label: 'Reports' },
-		{ href: '/admin/settings', label: 'Settings' }
+		{ href: '/admin', label: 'Home', match: ['/admin'] },
+		{ href: '/admin/units', label: 'Residents', match: ['/admin/units', '/admin/people'] },
+		{ href: '/admin/devices', label: 'Guards & gates', match: ['/admin/devices'] },
+		{ href: '/admin/log', label: 'Gate log', match: ['/admin/log', '/admin/reports', '/admin/bans'] },
+		{ href: '/admin/settings', label: 'Settings', match: ['/admin/settings'] }
 	];
-	const active = (href: string) => (href === '/admin' ? page.url.pathname === '/admin' : page.url.pathname.startsWith(href));
+	const active = (n: (typeof nav)[number]) =>
+		n.href === '/admin' ? page.url.pathname === '/admin' : n.match.some((m) => page.url.pathname.startsWith(m));
 </script>
 
 <div class="admin">
@@ -23,7 +22,7 @@
 		</div>
 		<nav aria-label="Admin">
 			{#each nav as n}
-				<a href={n.href} aria-current={active(n.href) ? 'page' : undefined}>{n.label}</a>
+				<a href={n.href} aria-current={active(n) ? 'page' : undefined}>{n.label}</a>
 			{/each}
 		</nav>
 		<form method="POST" action="/logout" class="out"><button class="btn ghost sm">Sign out</button></form>

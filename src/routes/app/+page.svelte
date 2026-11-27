@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PassRow from '$lib/components/PassRow.svelte';
 	import PushPrompt from '$lib/components/PushPrompt.svelte';
+	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	let { data } = $props();
 
 	const quick = [
@@ -32,6 +33,7 @@
 		</div>
 	</section>
 
+	<InstallPrompt text="Open OpenSesma like any other app, and stay signed in." />
 	<PushPrompt vapidKey={data.vapidKey} />
 
 	<section class="stack">

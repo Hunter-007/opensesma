@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LogTabs from '$lib/components/LogTabs.svelte';
 	import { page } from '$app/state';
 	import { PASS_TYPE_LABEL, reasonText } from '$lib/shared/types';
 	import { formatDateTime } from '$lib/shared/format';
@@ -17,6 +18,7 @@
 <svelte:head><title>Gate log · OpenSesma admin</title></svelte:head>
 
 <div class="stack">
+	<LogTabs />
 	<div class="spread">
 		<h1>{data.view === 'inside' ? 'Visitors inside now' : 'Gate log'}</h1>
 		<div class="row">

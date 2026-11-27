@@ -2,6 +2,9 @@
   command = "npm run netlify:build"
   # Netlify Database applies netlify/database/migrations/ itself, just before publish.
   publish = "build"
+  # Skip the build (and its credits) when a push changes nothing the app is built
+  # from: docs, tests, skills, README. Exit 0 = skip, 1 = build.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- src static netlify drizzle scripts package.json package-lock.json svelte.config.js vite.config.ts tsconfig.json netlify.toml"
 
 [build.environment]
   NODE_VERSION = "22"

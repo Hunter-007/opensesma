@@ -4,30 +4,38 @@
 	let { data } = $props();
 	const tz = $derived(data.estate.timeZone);
 	const steps = $derived([
-		{ done: data.setup.units > 0, label: 'Add the houses', href: '/admin/units', hint: 'Upload a spreadsheet or add them one by one, then send each resident their invite on WhatsApp.' },
-		{ done: data.setup.guards > 0, label: 'Add your guards', href: '/admin/people', hint: 'Each guard gets a 6-digit PIN for the gate phone.' },
-		{ done: data.setup.devices > 0, label: 'Set up the gate phones', href: '/admin/devices', hint: 'One phone per gate. Open /gate on it and enter the setup code.' },
+		{ done: data.setup.units > 0, label: 'Add your houses', href: '/admin/units', hint: 'Import your resident list from a spreadsheet, or add houses one by one.' },
+		{ done: data.setup.guards > 0, label: 'Add your guards', href: '/admin/devices', hint: 'Name, phone and a PIN. Guards use the gate phone, not their own.' },
+		{ done: data.setup.devices > 0, label: 'Set up a gate phone', href: '/admin/devices', hint: 'Scan the setup QR code with the phone at the gate. It takes a minute.' },
 		data.smsLogin
 			? { done: data.setup.residents > 0, label: 'Get residents on board', href: '/admin/settings#join', hint: 'Share the join link in the estate WhatsApp group.' }
-			: { done: data.setup.residents > 0, label: 'Get residents on board', href: '/admin/units', hint: 'Send each resident their invite from Houses on WhatsApp or by text.' }
+			: {
+					done: data.setup.residents > 0,
+					label: 'Send residents their invites',
+					href: '/admin/units',
+					hint: data.setup.invitesOpen
+						? `${data.setup.invitesOpen} invite${data.setup.invitesOpen === 1 ? '' : 's'} ready. Send them on WhatsApp from Residents, one tap each.`
+						: 'Each resident gets an invite link on WhatsApp. Opening it signs them in.'
+				}
 	]);
 	const setupDone = $derived(steps.every((s) => s.done));
 </script>
 
-<svelte:head><title>Overview · OpenSesma admin</title></svelte:head>
+<svelte:head><title>Home · OpenSesma admin</title></svelte:head>
 
 <div class="stack">
-	<h1>Overview</h1>
+	<h1>{data.estate.name}</h1>
 
-	{#if data.demo}
-		<section class="card stack">
-			<h2>Try it out with the test house</h2>
+	{#if data.hasDemo && !setupDone}
+		<details class="card stack" open={data.welcome}>
+			<summary><strong>Try it first with the test house</strong></summary>
 			<ol class="steps">
-				<li><strong>Resident:</strong> go to <a href="/admin/people">People</a>, tap <em>Sign-in link</em> next to Ada Test, and send it to a second phone (or open it in a private browser window). Tap <em>Sign in</em>, then create a pass and send it on WhatsApp or by text.</li>
-				<li><strong>Guard:</strong> go to <a href="/admin/devices">Gate phones</a> and tap <em>Add a phone for Main gate</em> to get a setup code. On another phone open <strong>{data.origin}/gate</strong>, enter the code, choose Test Guard and type the PIN you set. Then type the visitor's 8-digit code.</li>
-				<li><strong>Manager:</strong> that's you, here. Watch entries appear under <a href="/admin/log">Gate log</a>.</li>
+				<li><strong>Be a resident:</strong> in <a href="/admin/units">Residents</a>, find 1 Demo Street and tap <em>Sign-in link</em> next to Ada Test. Send it to a second phone (or open it in a private browser window), tap <em>Sign in</em>, then make a pass.</li>
+				<li><strong>Be the guard:</strong> in <a href="/admin/devices">Guards &amp; gates</a>, tap <em>Set up a phone</em> and scan the QR code with another phone. Tap Test Guard, type the PIN you chose at setup, then type the visitor's 8-digit code.</li>
+				<li><strong>Watch:</strong> the entry shows up in the <a href="/admin/log">Gate log</a>.</li>
 			</ol>
-		</section>
+			<p class="small muted">The test house and Test Guard don't count towards the steps below. Remove them from Residents and Guards &amp; gates when you're done.</p>
+		</details>
 	{/if}
 
 	{#if !setupDone}
@@ -52,7 +60,7 @@
 		<a class="tile" href="/admin/log?view=inside"><span class="n">{data.insideCount}</span><span class="l">visitors inside now</span></a>
 		<a class="tile" class:alert-tile={data.overridesWeek > 0} href="/admin/log?method=override"><span class="n">{data.overridesWeek}</span><span class="l">overrides this week</span></a>
 		<a class="tile" class:alert-tile={data.conflictsWeek > 0} href="/admin/log?flagged=1"><span class="n">{data.conflictsWeek}</span><span class="l">entries needing review</span></a>
-		<a class="tile" class:alert-tile={data.pendingMembers > 0} href="/admin/people"><span class="n">{data.pendingMembers}</span><span class="l">join requests waiting</span></a>
+		<a class="tile" class:alert-tile={data.pendingMembers > 0} href="/admin/units"><span class="n">{data.pendingMembers}</span><span class="l">join requests waiting</span></a>
 		<a class="tile" href="/admin/units?dues=owing"><span class="n">{data.owing}</span><span class="l">houses owing dues</span></a>
 	</section>
 

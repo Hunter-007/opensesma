@@ -3,7 +3,12 @@
 	 * WhatsApp and text-message buttons that open the person's own app with the
 	 * message filled in. The app sends nothing itself.
 	 */
-	let { message, phone = null, compact = false }: { message: string; phone?: string | null; compact?: boolean } = $props();
+	let {
+		message,
+		phone = null,
+		compact = false,
+		onsend
+	}: { message: string; phone?: string | null; compact?: boolean; onsend?: () => void } = $props();
 
 	let copied = $state(false);
 	const digits = $derived(phone ? phone.replace(/[^\d]/g, '') : '');
@@ -24,8 +29,8 @@
 </script>
 
 <div class="share" class:compact>
-	<a class="btn primary wa" class:sm={compact} href={wa} target="_blank" rel="noopener">WhatsApp</a>
-	<a class="btn primary txt" class:sm={compact} href={sms}>Text message</a>
+	<a class="btn primary wa" class:sm={compact} href={wa} target="_blank" rel="noopener" onclick={() => onsend?.()}>WhatsApp</a>
+	<a class="btn primary txt" class:sm={compact} href={sms} onclick={() => onsend?.()}>Text message</a>
 	<button type="button" class="btn ghost" class:sm={compact} onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
 </div>
 

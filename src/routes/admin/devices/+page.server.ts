@@ -4,6 +4,10 @@ import { createDevice, regenerateEnrollCode, revokeDevice } from '$lib/server/ga
 import { getDb, schema } from '$lib/server/db';
 import { config } from '$lib/server/config';
 import { endShiftAsManager, openShifts } from '$lib/server/shifts';
+import { listMembers } from '$lib/server/admin';
+import { memberActions } from '$lib/server/memberActions';
+import { qrSvg } from '$lib/server/qr';
+import { formatCode } from '$lib/shared/encoding';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -12,9 +16,24 @@ export const load: PageServerLoad = async (event) => {
 	const gates = await db.select().from(schema.gates).where(eq(schema.gates.estateId, a.estateId));
 	const devices = await db.select().from(schema.devices).where(eq(schema.devices.estateId, a.estateId));
 	const shifts = await openShifts(a.estateId);
+	const members = await listMembers(a.estateId);
+	const setupUrl = (code: string) => `${config.publicUrl}/gate#setup=${code}`;
+	const live = devices.filter((d) => !d.revokedAt && d.enrollCode && d.enrollExpiresAt && d.enrollExpiresAt > new Date());
+	// A QR for each open setup code: scanning it with the gate phone's camera opens the console with the code filled in.
+	const qr = Object.fromEntries(await Promise.all(live.map(async (d) => [d.id, await qrSvg(setupUrl(d.enrollCode!))] as const)));
 	return {
 		timeZone: a.estate.timeZone,
 		gateUrl: `${config.publicUrl}/gate`,
+		me: a.user.id,
+		canManageAdmins: a.membership.role === 'estate_admin',
+		suggestedPin: String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)),
+		guards: members
+			.filter((m) => m.status === 'active' && m.role === 'guard')
+			.sort((x, y) => x.name.localeCompare(y.name))
+			.map((m) => ({ id: m.id, name: m.name, phone: m.phone, hasPin: m.hasPin })),
+		managers: members
+			.filter((m) => m.status === 'active' && (m.role === 'estate_admin' || m.role === 'security_officer'))
+			.map((m) => ({ id: m.id, userId: m.userId, name: m.name, phone: m.phone, role: m.role })),
 		gates: gates.map((g) => ({ id: g.id, name: g.name })),
 		devices: devices
 			.filter((d) => !d.revokedAt)
@@ -23,6 +42,11 @@ export const load: PageServerLoad = async (event) => {
 				name: d.name,
 				gateId: d.gateId,
 				enrollCode: d.enrollCode && d.enrollExpiresAt && d.enrollExpiresAt > new Date() ? d.enrollCode : null,
+				setupUrl: qr[d.id] ? setupUrl(d.enrollCode!) : null,
+				setupMessage: qr[d.id]
+					? `Gate phone setup for ${gates.find((g) => g.id === d.gateId)?.name ?? 'the gate'}.\n\nOpen this link on the gate phone (in Chrome):\n${setupUrl(d.enrollCode!)}\n\nOr open ${config.publicUrl}/gate and type the code ${formatCode(d.enrollCode!)}. It works once and expires in 24 hours.`
+					: null,
+				qr: qr[d.id] ?? null,
 				enrollExpiresAt: d.enrollExpiresAt?.getTime() ?? null,
 				enrolled: !!d.enrolledAt,
 				lastSyncAt: d.lastSyncAt?.getTime() ?? null,
@@ -34,12 +58,16 @@ export const load: PageServerLoad = async (event) => {
 };
 
 export const actions: Actions = {
+	addStaff: memberActions.addStaff,
+	link: memberActions.link,
+	pin: memberActions.pin,
+	remove: memberActions.remove,
 	create: async (event) => {
 		const a = requireAdmin(event);
 		const fd = await event.request.formData();
 		return attempt(async () => {
 			await createDevice(a.estateId, a.user.id, str(fd, 'gateId'), str(fd, 'name'));
-			return { ok: 'Gate phone added. Enter the setup code on the phone.' };
+			return { ok: 'Now set up the phone at the gate: scan the QR code below with it, or send it the setup link.' };
 		});
 	},
 	reenroll: async (event) => {

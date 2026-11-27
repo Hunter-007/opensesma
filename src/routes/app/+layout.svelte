@@ -6,7 +6,7 @@
 
 	const tabs = [
 		{ href: '/app', label: 'Passes' },
-		{ href: '/app/invite', label: 'Invite' },
+		{ href: '/app/invite', label: 'New pass' },
 		{ href: '/app/household', label: 'Household' },
 		{ href: '/app/history', label: 'History' }
 	];
@@ -26,7 +26,7 @@
 				<div class="estate">{data.estate.name}</div>
 				<div class="unit">{data.unit.label}</div>
 			</div>
-			<a class="new btn sm" href="/app/invite">New pass</a>
+			{#if !page.url.pathname.startsWith('/app/invite')}<a class="new btn sm" href="/app/invite">New pass</a>{/if}
 		</div>
 	</header>
 

@@ -30,9 +30,9 @@ request contradicts one, say so and ask; don't silently override.
 | Levy-linked access | In the MVP: rule per estate = off / warn guard / restrict (owing houses can't create party or multi-day passes). Essentials (guest, staff, delivery, artisan) always work |
 | SMS provider | **None in the MVP** (9 Oct 2026). Termii was too expensive/restrictive. The app sends nothing; people share from their own phones |
 | Pass delivery | Resident taps **WhatsApp** (wa.me) or **Text message** (sms: link) on the pass screen; message pre-filled with code + short link `/v/<pass id>` |
-| Sign-in | **One-time sign-in links**, not SMS codes. Manager sends them from People → "Sign-in link"; house/household invites sign the person in on Join. Managers recover via the private setup link |
+| Sign-in | **One-time sign-in links**, not SMS codes. Manager sends them from Residents (or Guards & gates for staff) → "Sign-in link"; house/household invites sign the person in on Join. Managers recover via the private setup link |
 | Guards | Never sign in to the web app. Gate phone is enrolled with a setup code; each guard starts a shift with a 6-digit PIN |
-| One gate at a time | A guard can be on duty at only one gate phone at a time (10 Oct 2026). Refused online; if started offline, the clash is ended on the next sync and the manager alerted. Manager can end stuck shifts on Gate phones; silent shifts close after 14 h |
+| One gate at a time | A guard can be on duty at only one gate phone at a time (10 Oct 2026). Refused online; if started offline, the clash is ended on the next sync and the manager alerted. Manager can end stuck shifts on Guards & gates; silent shifts close after 14 h |
 | SMS code login | Kept in code; switches back on automatically if `SMS_DRIVER=termii` + `TERMII_API_KEY` are set |
 | Don't build | A home-made SMS sender (Android SIM gateway, etc.): grey route, SIM bans, DND, NCC licensing. Prefer web push / WhatsApp share / links |
 
@@ -43,7 +43,7 @@ request contradicts one, say so and ask; don't silently override.
 | Resident (primary, sub) | `/app` | Create & share passes, approve walk-ins, add household members and staff, see history |
 | Visitor | `/p/<token>` (via `/v/<id>`) | Show QR or 8-digit code. No app, no login, no JS |
 | Guard | `/gate` on shared gate phone | Scan/type code → full-screen ALLOW/DENY, check in/out, walk-in request, override with reason. Works offline |
-| Estate manager / security officer | `/admin` | Houses & dues, people, gate phones, gate log + CSV, reports, ban list, settings |
+| Estate manager / security officer | `/admin` | Five menu items (27 Nov 2026): Home (setup checklist + tiles), Residents (houses, residents, invites to send, join requests, dues), Guards & gates (guards + PINs, gate phones with setup QR/link, managers), Gate log (+ Reports, Ban list tabs), Settings |
 
 ## Pass types (PRD 2)
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LogTabs from '$lib/components/LogTabs.svelte';
 	import { PASS_TYPE_LABEL, type PassType } from '$lib/shared/types';
 	let { data } = $props();
 	const r = $derived(data.report);
@@ -14,6 +15,7 @@
 <svelte:head><title>Reports · OpenSesma admin</title></svelte:head>
 
 <div class="stack">
+	<LogTabs />
 	<div class="spread">
 		<h1>Reports</h1>
 		<div class="row">

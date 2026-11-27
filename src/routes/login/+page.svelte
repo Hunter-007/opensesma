@@ -20,12 +20,13 @@
 <main class="wrap shell">
 	<a href="/" class="brand">OpenSesma</a>
 	{#if !data.smsLogin}
-		<h1>Sign in with your link</h1>
-		<p>OpenSesma signs you in with a one-time link from your estate manager, sent on WhatsApp or by text.</p>
+		<h1>Sign in</h1>
+		<p>There's no password. Your estate manager sends you a link on WhatsApp, and opening it signs you in.</p>
 		<div class="card stack">
-			<p><strong>New to your estate?</strong> Open the invite link your estate manager sent you.</p>
-			<p><strong>New phone, or signed out?</strong> Ask your estate manager for a new sign-in link.</p>
-			<p><strong>Guards:</strong> you don't sign in here. Use the gate phone and your PIN.</p>
+			<p><strong>First time?</strong> Open the invite link your estate manager sent you.</p>
+			<p><strong>New phone, or signed out?</strong> Ask your estate manager for a new sign-in link. It takes them one tap.</p>
+			<p><strong>Someone in your house already uses OpenSesma?</strong> The head of the household can add you from their app, under Household.</p>
+			<p class="small muted">Guards don't sign in here: use the gate phone and your PIN.</p>
 		</div>
 	{:else if step === 'phone'}
 		<h1>Sign in with your phone</h1>

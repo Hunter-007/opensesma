@@ -35,9 +35,9 @@ The MVP has no SMS provider. People sign in with **one-time links** that the est
 | Who | How they get in |
 | --- | --- |
 | Estate manager | The private setup link `/setup?token=<SETUP_TOKEN>` creates the estate, or signs an existing manager back in on a new phone |
-| New resident | Manager adds the house with their phone number → sends the invite → resident taps **Join and sign in** |
+| New resident | Manager imports the houses with phone numbers → **Residents** → *Start sending* sends each invite on WhatsApp → resident taps **Join and sign in** |
 | Household member | Head of household invites them from **Household** in the app, same way |
-| Anyone on a new phone | Manager → **People** → **Sign-in link** next to their name → sends it |
+| Anyone on a new phone | Manager → **Residents** (or **Guards & gates** for managers) → **Sign-in link** next to their name → sends it |
 | Guards | No sign-in. The gate phone is set up once with a code; guards use their PIN |
 
 Links work once and expire (sign-in links after 3 days, invites after 14). Opening a link only shows a page; signing in needs a tap, so WhatsApp's link preview can't use it up.
@@ -91,15 +91,15 @@ Self-hosting on a VPS works too: `ADAPTER=node npm run build && node build` (set
 
 ## Setting up a gate
 
-1. Admin → **People** → add each guard with a 6-digit PIN. A guard can be on duty at only one gate at a time; Admin → **Gate phones** shows who is on duty where and lets you end a stuck shift.
-2. Admin → **Gate phones** → *Add a phone* for each gate. Note the setup code (it works once, for 24 hours).
-3. On the gate phone (Android 8+, Chrome): open `https://<your-site>/gate`, add it to the home screen, enter the setup code.
+1. Admin → **Guards & gates** → *Add a guard*. A PIN is suggested; tell the guard. A guard can be on duty at only one gate at a time; the same page shows who is on duty where and lets you end a stuck shift.
+2. Same page → *Set up a phone* for each gate. A QR code and setup link appear (they work once, for 24 hours).
+3. On the gate phone (Android 8+, Chrome): scan the QR with the camera, or open the setup link sent on WhatsApp. The console sets itself up (`/gate#setup=CODE`; the code is in the URL fragment, so it never reaches the server logs). Tap *Add to Home screen*: the gate has its own manifest, so the icon opens straight to the console. Typing the code at `/gate` still works.
 4. Keep it on a power bank. It works without data; it only needs a connection now and then to receive new passes and send its log.
 
 ## Development
 
 ```bash
-npm test          # 120 tests: pass engine, server flows on embedded Postgres, offline gate engine, sign-in links, guard shifts, and a regression test for every security finding
+npm test          # 126 tests: pass engine, server flows on embedded Postgres, offline gate engine, sign-in links, invites, guard shifts, and a regression test for every security finding
 npm run check     # svelte-check / TypeScript — keep it at 0 errors, 0 warnings
 npm run db:generate -- --name <what_changed>   # after editing src/lib/server/db/schema.ts — also copies the SQL to netlify/database/migrations/
                                                # never edit or delete a migration once deployed; Netlify rejects it

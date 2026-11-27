@@ -1,3 +1,15 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	// A gate phone that lands here (old home-screen icon, typed address) goes back to its console.
+	onMount(() => {
+		try {
+			if (localStorage.getItem('opensesma:gate-phone') === '1') location.replace('/gate');
+		} catch {
+			/* storage blocked */
+		}
+	});
+</script>
+
 <svelte:head>
 	<title>OpenSesma — let visitors in without calling the gate</title>
 </svelte:head>
@@ -16,8 +28,8 @@
 				<span class="pass-meta">Chidi Okafor · today until 10 pm · one entry</span>
 			</div>
 			<div class="cta">
-				<a class="btn primary" href="/login">Sign in with your phone</a>
-				<a class="btn ghost light" href="/gate">Open the guard console</a>
+				<a class="btn primary" href="/login">Sign in</a>
+				<a class="btn ghost light" href="/gate">Guard console</a>
 			</div>
 		</div>
 	</section>
@@ -25,14 +37,14 @@
 	<section class="wrap how">
 		<h2>How a visit works</h2>
 		<ol>
-			<li><strong>You invite.</strong> Pick a pass type — guest, delivery, staff, artisan or party — and share it on WhatsApp or SMS.</li>
-			<li><strong>They show the code.</strong> A QR on a smartphone or six digits read aloud from any phone.</li>
+			<li><strong>You invite.</strong> Pick who's coming (guest, delivery, artisan, party) and send the pass on WhatsApp or by text.</li>
+			<li><strong>They show the code.</strong> A QR code on a smartphone, or 8 digits read out from any phone.</li>
 			<li><strong>The guard taps check-in.</strong> You get notified when they arrive and when they leave.</li>
 		</ol>
 		<p class="muted">
 			Unexpected visitor? The guard sends you a request and you tap “Let in” — no call needed. Estate managers see a full gate log instead of a paper book.
 		</p>
-		<p class="small muted">Got an invite link? Open it on your phone to join your household.</p>
+		<p class="small muted">Got an invite link from your estate manager? Just open it on your phone: it signs you in.</p>
 	</section>
 </main>
 

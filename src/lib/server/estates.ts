@@ -240,6 +240,61 @@ export function inviteMessage(name: string, estateName: string, house: string | 
 	].join('\n');
 }
 
+/**
+ * Invites to houses that haven't been used yet, newest per house and phone,
+ * leaving out anyone who has already joined that house. The manager sends
+ * these from the Residents page without typing names and numbers again.
+ */
+export async function listOpenInvites(estateId: string) {
+	const db = await getDb();
+	const rows = await db
+		.select({ invite: schema.invites, unit: schema.units })
+		.from(schema.invites)
+		.innerJoin(schema.units, eq(schema.units.id, schema.invites.unitId))
+		.where(and(eq(schema.invites.estateId, estateId), isNull(schema.invites.usedAt)))
+		.orderBy(sql`${schema.invites.createdAt} desc`);
+	const joined = await db
+		.select({ unitId: schema.memberships.unitId, phone: schema.users.phone })
+		.from(schema.memberships)
+		.innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+		.where(and(eq(schema.memberships.estateId, estateId), ne(schema.memberships.status, 'disabled')));
+	const joinedKeys = new Set(joined.map((j) => `${j.unitId}|${j.phone}`));
+	const [estate] = await db.select({ name: schema.estates.name }).from(schema.estates).where(eq(schema.estates.id, estateId));
+	const seen = new Set<string>();
+	const now = Date.now();
+	const out: { id: string; unitId: string; name: string; phone: string; expired: boolean; expiresAt: Date; message: string | null; createdAt: Date }[] = [];
+	for (const { invite, unit } of rows) {
+		if (!invite.phone || !invite.unitId) continue;
+		const key = `${invite.unitId}|${invite.phone}`;
+		if (seen.has(key) || joinedKeys.has(key)) continue;
+		seen.add(key);
+		const expired = invite.expiresAt.getTime() <= now;
+		out.push({
+			id: invite.id,
+			unitId: invite.unitId,
+			name: invite.name,
+			phone: invite.phone,
+			expired,
+			expiresAt: invite.expiresAt,
+			message: expired ? null : inviteMessage(invite.name, estate?.name ?? '', `${unit.number} ${unit.street}`, invite.code),
+			createdAt: invite.createdAt
+		});
+	}
+	return out;
+}
+
+/** A fresh invite with the same person and house as an old (usually expired) one. */
+export async function renewInvite(estateId: string, actorUserId: string, inviteId: string) {
+	const db = await getDb();
+	const [old] = await db.select().from(schema.invites).where(and(eq(schema.invites.id, inviteId), eq(schema.invites.estateId, estateId)));
+	if (!old || !old.phone) throw new AppError('Invite not found', 404, 'not_found');
+	// The old one stops working so only one link per person is live.
+	await db.update(schema.invites).set({ usedAt: new Date() }).where(and(eq(schema.invites.id, old.id), isNull(schema.invites.usedAt)));
+	const fresh = await createInvite({ estateId, unitId: old.unitId, phone: old.phone, name: old.name, role: old.role, createdBy: actorUserId });
+	await audit(db, { estateId, actorUserId, action: 'invite.renew', entity: 'invite', entityId: fresh.id, data: { replaces: old.id } });
+	return fresh;
+}
+
 export async function sendInviteSms(code: string, phone: string, name: string) {
 	const hi = name ? `Hi ${name.split(' ')[0]}, ` : '';
 	return sendSms(phone, `${hi}you've been invited to your estate on OpenSesma. Join here: ${inviteUrl(code)}`);

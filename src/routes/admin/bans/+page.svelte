@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LogTabs from '$lib/components/LogTabs.svelte';
 	import { enhance } from '$app/forms';
 	import { formatPhone } from '$lib/shared/phone';
 	import { formatDateTime } from '$lib/shared/format';
@@ -10,6 +11,7 @@
 <svelte:head><title>Ban list · OpenSesma admin</title></svelte:head>
 
 <div class="stack">
+	<LogTabs />
 	<h1>Ban list</h1>
 	<p class="muted">People on this list get a red “Refer to supervisor” screen at every gate, even with a valid pass. Matched by phone number or exact name.</p>
 	{#if f?.ok}<p class="alert ok">{f.ok}</p>{/if}

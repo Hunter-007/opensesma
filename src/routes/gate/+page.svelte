@@ -4,6 +4,7 @@
 	import type { LocalEvent } from '$lib/client/gate/store';
 	import Keypad from '$lib/components/gate/Keypad.svelte';
 	import Scanner from '$lib/components/gate/Scanner.svelte';
+	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import { PASS_TYPE_LABEL, OVERRIDE_REASONS } from '$lib/shared/types';
 	import { formatTime, relativeTime } from '$lib/shared/format';
 	import { formatPhone } from '$lib/shared/phone';
@@ -118,10 +119,20 @@
 		const clock = setInterval(() => (now = Date.now()), 15_000);
 		const poll = setInterval(() => navigator.onLine && syncNow(), 60_000);
 
+		// A setup link from the manager (…/gate#setup=CODE) fills in the code. It is in
+		// the #fragment so it never reaches the server or its logs.
+		const fromLink = new URLSearchParams(location.hash.slice(1)).get('setup') ?? '';
+		if (fromLink) history.replaceState(null, '', location.pathname);
+
 		(async () => {
 			await engine.load();
-			if (!engine.enrolled) view = 'enroll';
-			else {
+			if (!engine.enrolled) {
+				view = 'enroll';
+				if (fromLink) {
+					enrollCode = fromLink;
+					await enroll();
+				}
+			} else {
 				view = engine.guard ? 'home' : 'shift';
 				await refresh();
 				syncNow();
@@ -141,12 +152,18 @@
 
 	// ------------------------------------------------------------ actions
 
-	async function enroll(e: SubmitEvent) {
-		e.preventDefault();
+	async function enroll(e?: SubmitEvent) {
+		e?.preventDefault();
 		busy = true;
 		enrollError = '';
 		try {
 			await engine.enroll(enrollCode);
+			try {
+				// Lets the home page send this phone straight back to the console.
+				localStorage.setItem('opensesma:gate-phone', '1');
+			} catch {
+				/* storage blocked */
+			}
 			await refresh();
 			view = 'shift';
 		} catch (err) {
@@ -356,7 +373,7 @@
 					<p class="alert error">This phone was removed by the estate manager. Enter a new setup code to use it again.</p>
 				{/if}
 				<h1>Set up this gate phone</h1>
-				<p class="muted">The estate manager gets a setup code under Admin → Gate phones. You only do this once; after that the console works even without internet.</p>
+				<p class="muted">Ask the estate manager for the setup link or code (Guards &amp; gates in their dashboard). You only do this once. After that the console works even without internet.</p>
 				<label class="field">
 					<span>Setup code</span>
 					<input bind:value={enrollCode} type="text" autocapitalize="characters" autocomplete="off" placeholder="K7QM-3XPA" class="codeinput" required />
@@ -367,10 +384,11 @@
 			</form>
 		{:else if view === 'shift'}
 			<div class="panel stack">
+				<InstallPrompt text="So guards can open the gate console with one tap, even with no data." storageKey="opensesma:gate-install-dismissed" />
 				<h1>Start your shift</h1>
 				{#if shiftNotice && !shiftGuard}<p class="alert warn" role="alert">{shiftNotice}</p>{/if}
 				{#if !guards.length}
-					<p class="alert warn">No guards are set up yet. The estate manager adds guards and their PINs under Admin → People. Then tap Sync above.</p>
+					<p class="alert warn">No guards are set up yet. The estate manager adds guards and their PINs under Guards &amp; gates. Then tap the Online button above to sync.</p>
 				{:else if !shiftGuard}
 					<p class="muted">Tap your name.</p>
 					<div class="guards">
