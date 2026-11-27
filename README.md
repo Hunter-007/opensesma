@@ -95,7 +95,7 @@ Day-to-day work happens on the `dev` branch, which deploys to a separate copy on
 
 | Branch | Builds on | Database |
 | --- | --- | --- |
-| `dev` | Vercel, its own address | Neon (free), separate from production |
+| `dev` | Vercel, https://opensesma-dev.vercel.app (project `opensesma-dev`) | Neon (free, Frankfurt), separate from production |
 | `main` | Netlify, opensesma.netlify.app | Netlify Database (production) |
 
 How it's wired:
