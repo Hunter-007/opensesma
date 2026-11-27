@@ -84,7 +84,7 @@ After killing local servers, use `pgrep -x node -a | awk '$3=="build"'` (plain `
 - Verify with the Netlify connector: get-project → `currentDeploy.id` → get-deploy-for-site: check `state: ready`, `commit_ref`, `database_migrations[].applied`, empty secret scan.
 - The cloud workspace can't reach `*.netlify.app` (proxy 403); verify via the Netlify API or ask the owner.
 - adapter-netlify runs in Lambda compatibility mode: **no `NETLIFY_DB_URL` there** → the app reads the `DATABASE_URL` secret.
-- `netlify.toml` has an `ignore` rule: pushes that only touch docs, tests, skills or README don't build (saves credits).
+- No `ignore` rule in `netlify.toml`: one added 27 Nov made Netlify cancel real deploys (build "Complete", deploy "Skipped"). Save credits by working on `dev` instead.
 - Netlify Functions don't set `NODE_ENV=production`; `config.isProd` also checks Vite's `import.meta.env.PROD`.
 - Env vars through the connector: plain values save only with default options; secrets need context `production` + scopes `["builds","functions","runtime"]`. Other combinations report success and save nothing — **always read back with getAllEnvVars**.
 - Env vars: secrets `APP_SECRET` (rotate only via `APP_SECRET_PREVIOUS` + `npm run secrets:rotate`), `CRON_SECRET`, `VAPID_PRIVATE_KEY`, `DATABASE_URL`, `SETUP_TOKEN`; plain `PUBLIC_APP_URL`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `SMS_DRIVER=console`. Optional SMS: `TERMII_*`, `ALLOWED_COUNTRY_CODES`, `OTP_PER_IP_PER_HOUR`, `OTP_GLOBAL_PER_HOUR`.
